@@ -9,7 +9,7 @@ SimpleBlog/node_modules/
 .env.local
 .env.*.local
 !.env.example
-
+photo-sharing-server/.env
 # React (Vite) build outputs
 SimpleBlog/dist/
 SimpleBlog/dist-ssr/
