@@ -2,7 +2,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch } from "../api";
 
-export default function Sidebar({ currentUser }) {
+export default function UserList({ currentUser }) {
   const [listUser, setListUser] = useState([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);

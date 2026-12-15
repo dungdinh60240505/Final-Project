@@ -22,7 +22,7 @@ function formatFriendlyDateTime(dateInput) {
   return `${hours}:${minutes} - ${day}/${month}/${year}`;
 }
 
-export default function PhotoList({ advancedFeatures = false }) {
+export default function UserPhotos({ advancedFeatures = false }) {
   const { userId, photoId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -328,15 +328,15 @@ export default function PhotoList({ advancedFeatures = false }) {
     const photoAuthorId = photo.user?._id || photo.user_id;
     const photoAuthorName = photo.user
       ? [photo.user.first_name, photo.user.last_name]
-          .filter(Boolean)
-          .join(" ")
-          .trim() || photo.user.login_name
+        .filter(Boolean)
+        .join(" ")
+        .trim() || photo.user.login_name
       : ownerInfo && String(ownerInfo._id) === String(photo.user_id)
-      ? [ownerInfo.first_name, ownerInfo.last_name]
+        ? [ownerInfo.first_name, ownerInfo.last_name]
           .filter(Boolean)
           .join(" ")
           .trim()
-      : "";
+        : "";
 
     return (
       <div key={photo._id} style={styles.photoCard}>
@@ -376,11 +376,11 @@ export default function PhotoList({ advancedFeatures = false }) {
                 const commenterId = cmt.user?._id || cmt.user_id;
                 const commenterName = cmt.user
                   ? [cmt.user.first_name, cmt.user.last_name]
-                      .filter(Boolean)
-                      .join(" ")
-                      .trim() ||
-                    cmt.user.login_name ||
-                    "Người dùng"
+                    .filter(Boolean)
+                    .join(" ")
+                    .trim() ||
+                  cmt.user.login_name ||
+                  "Người dùng"
                   : "Người dùng";
 
                 return (
@@ -448,9 +448,9 @@ export default function PhotoList({ advancedFeatures = false }) {
       <div style={styles.topBar}>
         <div>
           <h2 style={styles.heading}>
-          {userId && ownerInfo
-            ? `Ảnh của ${ownerInfo.first_name} ${ownerInfo.last_name}`
-            : "Tất cả hình ảnh (Photo List)"}
+            {userId && ownerInfo
+              ? `Ảnh của ${ownerInfo.first_name} ${ownerInfo.last_name}`
+              : "Tất cả hình ảnh (Photo List)"}
           </h2>
           {userId && (
             <Link to="/photos" style={styles.backLink}>

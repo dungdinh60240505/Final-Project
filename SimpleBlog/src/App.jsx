@@ -11,8 +11,8 @@ import {
 import Home from "./component/Home";
 import About from "./component/About";
 import NoMatch from "./component/NoMatch";
-import PhotoList from "./component/PhotoList";
-import Sidebar from "./component/Sidebar";
+import UserPhotos from "./component/UserPhotos";
+import UserList from "./component/UserList";
 import LoginRegister from "./component/LoginRegister";
 import ChangePassword from "./component/ChangePassword";
 import UserDetail from "./component/UserDetail";
@@ -281,9 +281,6 @@ function AppContent() {
           )}
           {currentUser && (
             <nav style={styles.navLinks}>
-              <Link to="/home" style={styles.navLink}>
-                Home
-              </Link>
 
               <Link to="/photos" style={styles.navLink}>
                 Photos
@@ -313,6 +310,7 @@ function AppContent() {
 
           {currentUser ? (
             <>
+              <p>Hi {currentUser.first_name} {currentUser.last_name}</p>
               <Link to="/change-password" style={styles.changePwdBtn}>
                 Đổi mật khẩu
               </Link>
@@ -326,9 +324,9 @@ function AppContent() {
         </div>
       </header>
 
-      {/* Main Content Area with Left User Sidebar */}
+      {/* Main Content Area with Left User UserList */}
       <div style={styles.bodyLayout}>
-        <Sidebar currentUser={currentUser} />
+        <UserList currentUser={currentUser} />
 
         <main style={styles.mainContent}>
           {!currentUser ? (
@@ -366,15 +364,15 @@ function AppContent() {
               />
               <Route
                 path="/photos"
-                element={<PhotoList advancedFeatures={isAdvancedEnabled} />}
+                element={<UserPhotos advancedFeatures={isAdvancedEnabled} />}
               />
               <Route
                 path="/photos/:userId"
-                element={<PhotoList advancedFeatures={isAdvancedEnabled} />}
+                element={<UserPhotos advancedFeatures={isAdvancedEnabled} />}
               />
               <Route
                 path="/photos/:userId/:photoId"
-                element={<PhotoList advancedFeatures={isAdvancedEnabled} />}
+                element={<UserPhotos advancedFeatures={isAdvancedEnabled} />}
               />
               <Route path="/comments/:userId" element={<UserComments />} />
 
