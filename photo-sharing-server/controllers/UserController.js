@@ -1,15 +1,47 @@
 const mongoose = require("mongoose");
 const UserModel = require("../db/userModel.js");
+const PhotoModel = require("../db/photoModel.js");
 
 const UserController = {
   async getList(req, res) {
     try {
-      const users = await UserModel.find().select("-password");
+      const [users, photos] = await Promise.all([
+        UserModel.find().select("-password"),
+        PhotoModel.find().select("user_id comments"),
+      ]);
+
+      const photoCountMap = {};
+      const commentCountMap = {};
+
+      for (const p of photos) {
+        if (p.user_id) {
+          const uid = p.user_id.toString();
+          photoCountMap[uid] = (photoCountMap[uid] || 0) + 1;
+        }
+        if (Array.isArray(p.comments)) {
+          for (const c of p.comments) {
+            if (c.user_id) {
+              const cid = c.user_id.toString();
+              commentCountMap[cid] = (commentCountMap[cid] || 0) + 1;
+            }
+          }
+        }
+      }
+
+      const enrichedUsers = users.map((u) => {
+        const plain = u.toObject();
+        const idStr = plain._id.toString();
+        return {
+          ...plain,
+          photo_count: photoCountMap[idStr] || 0,
+          comment_count: commentCountMap[idStr] || 0,
+        };
+      });
 
       return res.status(200).json({
         success: true,
         msg: "Lấy danh sách user thành công",
-        data: users,
+        data: enrichedUsers,
       });
     } catch (error) {
       console.log("Lỗi khi lấy danh sách user: ", error);

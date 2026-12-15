@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { apiFetch } from "../api";
 
 export default function Sidebar({ currentUser }) {
@@ -8,38 +8,116 @@ export default function Sidebar({ currentUser }) {
   const [loading, setLoading] = useState(false);
   const location = useLocation();
 
+  const fetchUsersWithCounts = useCallback(
+    async ({ silent = false, isCancelled } = {}) => {
+      await Promise.resolve();
+      if (isCancelled?.()) return;
+
+      if (!silent) {
+        setLoading(true);
+      }
+
+      try {
+        const res = await apiFetch("/api/user");
+        const data = await res.json();
+        if (isCancelled?.()) return;
+
+        if (!res.ok || !Array.isArray(data.data)) {
+          setError(true);
+          return;
+        }
+
+        let users = data.data;
+        const hasServerCounts =
+          users.length === 0 ||
+          (typeof users[0].photo_count === "number" &&
+            typeof users[0].comment_count === "number");
+
+        if (!hasServerCounts) {
+          // Fallback: compute counts from /api/photo if Express server wasn't restarted yet
+          try {
+            const photoRes = await apiFetch("/api/photo");
+            const photoData = await photoRes.json();
+            if (isCancelled?.()) return;
+
+            if (photoRes.ok && Array.isArray(photoData.data)) {
+              const photoCountMap = {};
+              const commentCountMap = {};
+
+              for (const p of photoData.data) {
+                const pUid = p.user_id || p.user?._id;
+                if (pUid) {
+                  const key = String(pUid);
+                  photoCountMap[key] = (photoCountMap[key] || 0) + 1;
+                }
+                for (const c of p.comments || []) {
+                  const cUid = c.user_id || c.user?._id;
+                  if (cUid) {
+                    const key = String(cUid);
+                    commentCountMap[key] = (commentCountMap[key] || 0) + 1;
+                  }
+                }
+              }
+
+              users = users.map((u) => {
+                const idKey = String(u._id);
+                return {
+                  ...u,
+                  photo_count: photoCountMap[idKey] || 0,
+                  comment_count: commentCountMap[idKey] || 0,
+                };
+              });
+            }
+          } catch {
+            // Keep users list even if fallback count fetch fails
+          }
+        }
+
+        if (!isCancelled?.()) {
+          setListUser(users);
+          setError(false);
+        }
+      } catch (err) {
+        console.log("Lỗi khi lấy danh sách user:", err);
+        if (!isCancelled?.()) setError(true);
+      } finally {
+        if (!silent && !isCancelled?.()) {
+          setLoading(false);
+        }
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     if (!currentUser) {
       return;
     }
 
     let cancelled = false;
-    const fetchUsers = async () => {
-      setLoading(true);
-      try {
-        const res = await apiFetch("/api/user");
-        const data = await res.json();
-        if (!cancelled) {
-          if (res.ok && Array.isArray(data.data)) {
-            setListUser(data.data);
-            setError(false);
-          } else {
-            setError(true);
-          }
-        }
-      } catch (err) {
-        console.log("Lỗi khi lấy danh sách user:", err);
-        if (!cancelled) setError(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+    const load = async () => {
+      await fetchUsersWithCounts({ isCancelled: () => cancelled });
     };
+    load();
 
-    fetchUsers();
     return () => {
       cancelled = true;
     };
-  }, [currentUser]);
+  }, [currentUser, fetchUsersWithCounts]);
+
+  // Refresh count bubbles immediately when a photo is uploaded or comment is added
+  useEffect(() => {
+    if (!currentUser) return;
+    const handleRefreshCounts = () => {
+      fetchUsersWithCounts({ silent: true });
+    };
+    window.addEventListener("photo:uploaded", handleRefreshCounts);
+    window.addEventListener("comment:added", handleRefreshCounts);
+    return () => {
+      window.removeEventListener("photo:uploaded", handleRefreshCounts);
+      window.removeEventListener("comment:added", handleRefreshCounts);
+    };
+  }, [currentUser, fetchUsersWithCounts]);
 
   return (
     <aside style={styles.aside}>
@@ -59,7 +137,12 @@ export default function Sidebar({ currentUser }) {
             const isActive =
               location.pathname === `/users/${u._id}` ||
               location.pathname === `/photos/${u._id}` ||
-              location.pathname.startsWith(`/photos/${u._id}/`);
+              location.pathname.startsWith(`/photos/${u._id}/`) ||
+              location.pathname === `/comments/${u._id}`;
+
+            const photoCount = u.photo_count ?? 0;
+            const commentCount = u.comment_count ?? 0;
+
             return (
               <div
                 key={u._id}
@@ -72,13 +155,24 @@ export default function Sidebar({ currentUser }) {
                 <Link to={`/users/${u._id}`} style={styles.userLink}>
                   {u.first_name} {u.last_name}
                 </Link>
-                <Link
-                  to={`/photos/${u._id}`}
-                  title={`Xem ảnh của ${u.first_name}`}
-                  style={styles.photoBtn}
-                >
-                  Ảnh
-                </Link>
+
+                <div style={styles.bubbleGroup}>
+                  <Link
+                    to={`/photos/${u._id}`}
+                    title={`${photoCount} ảnh đã đăng — Xem ảnh của ${u.first_name}`}
+                    style={styles.photoBubble}
+                  >
+                    {photoCount}
+                  </Link>
+
+                  <Link
+                    to={`/comments/${u._id}`}
+                    title={`${commentCount} bình luận đã viết — Xem tất cả bình luận của ${u.first_name}`}
+                    style={styles.commentBubble}
+                  >
+                    {commentCount}
+                  </Link>
+                </div>
               </div>
             );
           })}
@@ -90,8 +184,8 @@ export default function Sidebar({ currentUser }) {
 
 const styles = {
   aside: {
-    width: "230px",
-    minWidth: "210px",
+    width: "245px",
+    minWidth: "225px",
     borderRight: "1px solid #e5e7eb",
     background: "#f9fafb",
     padding: "18px 14px",
@@ -118,7 +212,7 @@ const styles = {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: "6px",
+    gap: "8px",
     padding: "8px 10px",
     borderRadius: "6px",
     border: "1px solid #e5e7eb",
@@ -129,14 +223,47 @@ const styles = {
     fontSize: "14px",
     fontWeight: 500,
     flex: 1,
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
-  photoBtn: {
-    textDecoration: "none",
+  bubbleGroup: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    flexShrink: 0,
+  },
+  photoBubble: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: "24px",
+    height: "24px",
+    padding: "0 6px",
+    boxSizing: "border-box",
+    borderRadius: "999px",
+    background: "#16a34a",
+    color: "#ffffff",
     fontSize: "12px",
-    padding: "3px 8px",
-    borderRadius: "4px",
-    background: "#e0e7ff",
-    color: "#1d4ed8",
-    fontWeight: 600,
+    fontWeight: 700,
+    textDecoration: "none",
+    lineHeight: 1,
+  },
+  commentBubble: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: "24px",
+    height: "24px",
+    padding: "0 6px",
+    boxSizing: "border-box",
+    borderRadius: "999px",
+    background: "#dc2626",
+    color: "#ffffff",
+    fontSize: "12px",
+    fontWeight: 700,
+    textDecoration: "none",
+    lineHeight: 1,
   },
 };

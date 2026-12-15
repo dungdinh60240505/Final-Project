@@ -65,6 +65,60 @@ const CommentController = {
       });
     }
   },
+
+  async getCommentsOfUser(req, res) {
+    try {
+      const { id } = req.params;
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({
+          success: false,
+          msg: "ID người dùng không hợp lệ.",
+          data: [],
+        });
+      }
+
+      const photos = await PhotoModel.find({ "comments.user_id": id }).sort({
+        date_time: -1,
+      });
+      const enrichedPhotos = await enrichPhotos(photos);
+
+      const userComments = [];
+      for (const photo of enrichedPhotos) {
+        for (const cmt of photo.comments || []) {
+          if (cmt.user_id && cmt.user_id.toString() === id.toString()) {
+            userComments.push({
+              _id: cmt._id,
+              comment: cmt.comment,
+              date_time: cmt.date_time,
+              user_id: cmt.user_id,
+              user: cmt.user || null,
+              photo_id: photo._id,
+              file_name: photo.file_name,
+              photo_user_id: photo.user_id,
+              photo_owner: photo.user || null,
+              photo_date_time: photo.date_time,
+            });
+          }
+        }
+      }
+
+      userComments.sort(
+        (a, b) => new Date(b.date_time || 0) - new Date(a.date_time || 0)
+      );
+
+      return res.status(200).json({
+        success: true,
+        msg: "Lấy danh sách bình luận của user thành công.",
+        data: userComments,
+      });
+    } catch (error) {
+      console.error("Lỗi khi lấy bình luận của user:", error);
+      return res.status(500).json({
+        success: false,
+        msg: "Lỗi server khi lấy danh sách bình luận của người dùng.",
+      });
+    }
+  },
 };
 
 module.exports = CommentController;

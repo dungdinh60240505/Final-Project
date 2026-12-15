@@ -243,6 +243,9 @@ export default function PhotoList({ advancedFeatures = false }) {
         const uploadedPhoto = data.data || data;
         setUploadFile(null);
         setShowAdd(false);
+        window.dispatchEvent(
+          new CustomEvent("photo:uploaded", { detail: uploadedPhoto })
+        );
         const activeTarget = customTarget !== null ? customTarget : userId;
         await fetchPhotos(activeTarget);
         if (advancedFeatures && uploadedPhoto?._id) {
@@ -292,6 +295,7 @@ export default function PhotoList({ advancedFeatures = false }) {
         }));
       } else {
         setCommentInputs((prev) => ({ ...prev, [targetPhotoId]: "" }));
+        window.dispatchEvent(new CustomEvent("comment:added"));
         if (data.photo) {
           setList((prev) =>
             prev.map((p) => (p._id === targetPhotoId ? data.photo : p))

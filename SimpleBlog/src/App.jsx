@@ -16,6 +16,7 @@ import Sidebar from "./component/Sidebar";
 import LoginRegister from "./component/LoginRegister";
 import ChangePassword from "./component/ChangePassword";
 import UserDetail from "./component/UserDetail";
+import UserComments from "./component/UserComments";
 import AddPhotoModal from "./component/AddPhotoModal";
 import {
   apiFetch,
@@ -61,8 +62,12 @@ function AppContent() {
   const userPhotosMatch = location.pathname.match(
     /^\/photos\/([^/]+)(?:\/[^/]+)?\/?$/
   );
+  const userCommentsMatch = location.pathname.match(/^\/comments\/([^/]+)\/?$/);
   const activeContextUserId =
-    userDetailMatch?.[1] || userPhotosMatch?.[1] || null;
+    userDetailMatch?.[1] ||
+    userPhotosMatch?.[1] ||
+    userCommentsMatch?.[1] ||
+    null;
 
   useEffect(() => {
     if (!currentUser) return;
@@ -125,12 +130,12 @@ function AppContent() {
 
   const resolvedContextUserName =
     activeContextUserId &&
-    currentUser &&
-    String(currentUser._id) === String(activeContextUserId)
+      currentUser &&
+      String(currentUser._id) === String(activeContextUserId)
       ? formatUserFullName(currentUser)
       : activeContextUserId
-      ? userNameCache[activeContextUserId] || ""
-      : "";
+        ? userNameCache[activeContextUserId] || ""
+        : "";
 
   let topBarContext = "";
   if (userDetailMatch) {
@@ -139,6 +144,10 @@ function AppContent() {
     topBarContext = resolvedContextUserName
       ? `Photos of ${resolvedContextUserName}`
       : "Photos";
+  } else if (userCommentsMatch) {
+    topBarContext = resolvedContextUserName
+      ? `Comments of ${resolvedContextUserName}`
+      : "Comments";
   } else if (
     location.pathname === "/photos" ||
     location.pathname === "/photos/"
@@ -304,13 +313,6 @@ function AppContent() {
 
           {currentUser ? (
             <>
-              <span style={styles.greeting}>Hi {currentUser.first_name}</span>
-              <button
-                onClick={() => setIsAddPhotoOpen(true)}
-                style={styles.addPhotoBtn}
-              >
-                Add Photo
-              </button>
               <Link to="/change-password" style={styles.changePwdBtn}>
                 Đổi mật khẩu
               </Link>
@@ -374,6 +376,7 @@ function AppContent() {
                 path="/photos/:userId/:photoId"
                 element={<PhotoList advancedFeatures={isAdvancedEnabled} />}
               />
+              <Route path="/comments/:userId" element={<UserComments />} />
 
               <Route path="/change-password" element={<ChangePassword />} />
               <Route path="/*" element={<NoMatch />} />
