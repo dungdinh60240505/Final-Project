@@ -10,9 +10,6 @@ export default function Sidebar({ currentUser }) {
 
   useEffect(() => {
     if (!currentUser) {
-      setListUser([]);
-      setLoading(false);
-      setError(false);
       return;
     }
 
@@ -61,7 +58,8 @@ export default function Sidebar({ currentUser }) {
           {listUser.map((u) => {
             const isActive =
               location.pathname === `/users/${u._id}` ||
-              location.pathname === `/photos/${u._id}`;
+              location.pathname === `/photos/${u._id}` ||
+              location.pathname.startsWith(`/photos/${u._id}/`);
             return (
               <div
                 key={u._id}

@@ -6,6 +6,7 @@ import {
   Link,
   Navigate,
   useNavigate,
+  useLocation,
 } from "react-router-dom";
 import Home from "./component/Home";
 import About from "./component/About";
@@ -23,11 +24,159 @@ import {
   clearAuth,
 } from "./api";
 
+function isPhotoDeepLink(pathname, search) {
+  if (/^\/photos\/[^/]+\/[^/]+\/?$/.test(pathname)) {
+    return true;
+  }
+  if (pathname === "/photos" && new URLSearchParams(search).has("photo")) {
+    return true;
+  }
+  return false;
+}
+
+function formatUserFullName(user) {
+  if (!user) return "";
+  return (
+    [user.first_name, user.last_name].filter(Boolean).join(" ").trim() ||
+    user.login_name ||
+    ""
+  );
+}
+
 function AppContent() {
   const [currentUser, setCurrentUser] = useState(() => getStoredUser());
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isAddPhotoOpen, setIsAddPhotoOpen] = useState(false);
+  const [advancedFeatures, setAdvancedFeatures] = useState(() =>
+    isPhotoDeepLink(window.location.pathname, window.location.search)
+  );
+  const [userNameCache, setUserNameCache] = useState({});
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const isAdvancedEnabled =
+    advancedFeatures || isPhotoDeepLink(location.pathname, location.search);
+
+  const userDetailMatch = location.pathname.match(/^\/users\/([^/]+)\/?$/);
+  const userPhotosMatch = location.pathname.match(
+    /^\/photos\/([^/]+)(?:\/[^/]+)?\/?$/
+  );
+  const activeContextUserId =
+    userDetailMatch?.[1] || userPhotosMatch?.[1] || null;
+
+  useEffect(() => {
+    if (!currentUser) return;
+    let cancelled = false;
+    const preloadUsers = async () => {
+      try {
+        const res = await apiFetch("/api/user");
+        const data = await res.json();
+        if (!cancelled && res.ok && Array.isArray(data.data)) {
+          const map = {};
+          for (const u of data.data) {
+            if (u?._id) {
+              map[String(u._id)] = formatUserFullName(u);
+            }
+          }
+          setUserNameCache((prev) => ({ ...prev, ...map }));
+        }
+      } catch {
+        // Ignore preload errors
+      }
+    };
+    preloadUsers();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!currentUser || !activeContextUserId) return;
+    if (
+      String(currentUser._id) === String(activeContextUserId) ||
+      userNameCache[activeContextUserId]
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const fetchContextUser = async () => {
+      try {
+        const res = await apiFetch(`/api/user/${activeContextUserId}`);
+        const data = await res.json();
+        if (!cancelled && res.ok && data && data.success !== false) {
+          const u = data.data || data;
+          const fullName = formatUserFullName(u);
+          if (fullName) {
+            setUserNameCache((prev) => ({
+              ...prev,
+              [activeContextUserId]: fullName,
+            }));
+          }
+        }
+      } catch {
+        // Ignore single user fetch errors
+      }
+    };
+    fetchContextUser();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, activeContextUserId, userNameCache]);
+
+  const resolvedContextUserName =
+    activeContextUserId &&
+    currentUser &&
+    String(currentUser._id) === String(activeContextUserId)
+      ? formatUserFullName(currentUser)
+      : activeContextUserId
+      ? userNameCache[activeContextUserId] || ""
+      : "";
+
+  let topBarContext = "";
+  if (userDetailMatch) {
+    topBarContext = resolvedContextUserName || "User Details";
+  } else if (userPhotosMatch) {
+    topBarContext = resolvedContextUserName
+      ? `Photos of ${resolvedContextUserName}`
+      : "Photos";
+  } else if (
+    location.pathname === "/photos" ||
+    location.pathname === "/photos/"
+  ) {
+    topBarContext = "All Photos";
+  } else if (location.pathname === "/home") {
+    topBarContext = "Home";
+  } else if (location.pathname === "/about") {
+    topBarContext = "About";
+  } else if (location.pathname === "/change-password") {
+    topBarContext = "Đổi mật khẩu";
+  }
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (isPhotoDeepLink(window.location.pathname, window.location.search)) {
+        setAdvancedFeatures(true);
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const handleToggleAdvanced = (e) => {
+    const checked = e.target.checked;
+    setAdvancedFeatures(checked);
+    if (!checked) {
+      const match = location.pathname.match(/^\/photos\/([^/]+)\/[^/]+\/?$/);
+      if (match) {
+        navigate(`/photos/${match[1]}`, { replace: true });
+      } else if (
+        location.pathname === "/photos" &&
+        new URLSearchParams(location.search).has("photo")
+      ) {
+        navigate("/photos", { replace: true });
+      }
+    }
+  };
 
   useEffect(() => {
     const handleUnauthorized = () => {
@@ -69,7 +218,16 @@ function AppContent() {
   const handleLoginSuccess = (user, token) => {
     saveAuth(user, token);
     setCurrentUser(user);
-    navigate(`/users/${user._id}`);
+    const redirectTo = location.state?.from;
+    if (
+      redirectTo &&
+      redirectTo !== "/" &&
+      redirectTo !== "/login-register"
+    ) {
+      navigate(redirectTo, { replace: true });
+    } else {
+      navigate(`/users/${user._id}`);
+    }
   };
 
   const handleLogout = async () => {
@@ -84,9 +242,13 @@ function AppContent() {
     }
   };
 
-  const handlePhotoUploaded = () => {
+  const handlePhotoUploaded = (uploadedPhoto) => {
     if (currentUser?._id) {
-      navigate(`/photos/${currentUser._id}`);
+      if (isAdvancedEnabled && uploadedPhoto?._id) {
+        navigate(`/photos/${currentUser._id}/${uploadedPhoto._id}`);
+      } else {
+        navigate(`/photos/${currentUser._id}`);
+      }
     } else {
       navigate("/photos");
     }
@@ -105,7 +267,9 @@ function AppContent() {
       {/* Main Toolbar */}
       <header style={styles.toolbar}>
         <div style={styles.toolbarLeft}>
-          <span style={styles.brand}>PhotoShare</span>
+          {currentUser && (
+            <span style={styles.brand}>{formatUserFullName(currentUser)}</span>
+          )}
           {currentUser && (
             <nav style={styles.navLinks}>
               <Link to="/home" style={styles.navLink}>
@@ -124,6 +288,20 @@ function AppContent() {
         </div>
 
         <div style={styles.toolbarRight}>
+          {currentUser && topBarContext && (
+            <span style={styles.contextTitle}>{topBarContext}</span>
+          )}
+
+          <label style={styles.advancedLabel}>
+            <input
+              type="checkbox"
+              checked={isAdvancedEnabled}
+              onChange={handleToggleAdvanced}
+              style={styles.advancedCheckbox}
+            />
+            <span>Enable Advanced Features</span>
+          </label>
+
           {currentUser ? (
             <>
               <span style={styles.greeting}>Hi {currentUser.first_name}</span>
@@ -159,7 +337,13 @@ function AppContent() {
               />
               <Route
                 path="*"
-                element={<Navigate to="/login-register" replace />}
+                element={
+                  <Navigate
+                    to="/login-register"
+                    state={{ from: `${location.pathname}${location.search}` }}
+                    replace
+                  />
+                }
               />
             </Routes>
           ) : (
@@ -178,8 +362,18 @@ function AppContent() {
                 path="/users/:userId"
                 element={<UserDetail currentUser={currentUser} />}
               />
-              <Route path="/photos" element={<PhotoList />} />
-              <Route path="/photos/:userId" element={<PhotoList />} />
+              <Route
+                path="/photos"
+                element={<PhotoList advancedFeatures={isAdvancedEnabled} />}
+              />
+              <Route
+                path="/photos/:userId"
+                element={<PhotoList advancedFeatures={isAdvancedEnabled} />}
+              />
+              <Route
+                path="/photos/:userId/:photoId"
+                element={<PhotoList advancedFeatures={isAdvancedEnabled} />}
+              />
 
               <Route path="/change-password" element={<ChangePassword />} />
               <Route path="/*" element={<NoMatch />} />
@@ -252,6 +446,36 @@ const styles = {
     alignItems: "center",
     gap: "12px",
     flexWrap: "wrap",
+  },
+  contextTitle: {
+    fontSize: "15px",
+    fontWeight: 700,
+    color: "#fef08a",
+    background: "rgba(255, 255, 255, 0.12)",
+    border: "1px solid rgba(254, 240, 138, 0.35)",
+    padding: "6px 12px",
+    borderRadius: "6px",
+    letterSpacing: "0.2px",
+  },
+  advancedLabel: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "7px",
+    padding: "6px 12px",
+    borderRadius: "6px",
+    background: "rgba(255, 255, 255, 0.14)",
+    border: "1px solid rgba(255, 255, 255, 0.25)",
+    color: "#ffffff",
+    fontSize: "14px",
+    fontWeight: 500,
+    cursor: "pointer",
+    userSelect: "none",
+  },
+  advancedCheckbox: {
+    width: "16px",
+    height: "16px",
+    cursor: "pointer",
+    accentColor: "#22c55e",
   },
   greeting: {
     fontWeight: 600,
